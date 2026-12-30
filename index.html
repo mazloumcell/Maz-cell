@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAZ CELL</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;font-family:Arial}
+body{margin:0;background:#070707;color:#fff;padding-bottom:100px}
+.wrap{max-width:1000px;margin:auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center;padding:8px 0 16px}
+.logo{font-size:30px;font-weight:900}.logo span{color:#e9c766}
+.logo img{height:52px;border-radius:12px}
+.btn{border:0;border-radius:14px;padding:12px 16px;font-weight:900;font-size:15px;cursor:pointer}
+.gold{background:#e9c766;color:#000}.dark{background:#1c1c1c;color:#e9c766;border:1px solid #e9c76666}
+.hero{background:linear-gradient(135deg,#2a2108,#111 65%);border:1px solid #e9c76655;border-radius:28px;padding:24px;overflow:hidden}
+.hero img{width:100%;border-radius:18px;margin-bottom:14px}
+.hero h1{margin:0;font-size:32px;line-height:1.4}.hero p{color:#ccc;line-height:1.8}
+.wallet{display:flex;justify-content:space-between;align-items:center;background:#151515;border:1px solid #333;border-radius:22px;padding:18px;margin-top:14px}
+.balance{font-size:26px;font-weight:900;color:#e9c766}
+input{width:100%;padding:15px;border-radius:15px;border:1px solid #333;background:#101010;color:#fff;font-size:16px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:13px}
+.card{background:linear-gradient(160deg,#1d1d1d,#101010);border:1px solid #2c2c2c;border-radius:24px;padding:16px;cursor:pointer}
+.card img{width:100%;height:110px;object-fit:cover;border-radius:16px;background:#222}
+.card h3{margin:12px 0 5px;line-height:1.5}.card p{color:#999;margin:0;line-height:1.6}
+.price{color:#e9c766;font-size:20px;font-weight:900;margin:10px 0}
+.buy{width:100%}
+.title{font-size:23px;margin:26px 0 13px}
+nav{position:fixed;bottom:14px;left:14px;right:14px;max-width:640px;margin:auto;background:#171717f5;border:1px solid #333;border-radius:26px;display:flex;padding:9px;z-index:5}
+nav button{flex:1;background:none;border:0;color:#aaa;line-height:1.5;cursor:pointer}nav b{display:block;font-size:21px}
+.wa{position:fixed;bottom:104px;left:18px;background:#25D366;color:#000;width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:28px;text-decoration:none;z-index:6}
+.drawer{display:none;position:fixed;inset:0;background:#000c;z-index:9}
+.panel{position:absolute;bottom:0;left:0;right:0;max-width:680px;margin:auto;background:#151515;border-top:2px solid #e9c766;border-radius:28px 28px 0 0;padding:22px;max-height:92vh;overflow:auto}
+.line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #2a2a2a;line-height:1.7}
+.small{padding:8px 11px;font-size:13px}
+.maint{background:#3a0d0d;border:1px solid #f66;border-radius:18px;padding:16px;text-align:center;font-weight:900}
+.empty{text-align:center;color:#888;padding:35px;line-height:1.9}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<div class="logo" id="logo">MAZ <span>CELL</span></div>
+<button class="btn dark" id="authBtn" onclick="authClick()">دخول</button>
+</header>
+<div id="app"><p class="empty">عم يجهّز الموقع...</p></div>
+</div>
+<a class="wa" id="waBtn" target="_blank">💬</a>
+<nav>
+<button onclick="home()"><b>🏠</b>الرئيسية</button>
+<button onclick="myOrders()"><b>🧾</b>طلباتي</button>
+<button onclick="walletPage()"><b>👛</b>محفظتي</button>
+<button onclick="accountPage()"><b>👤</b>حسابي</button>
+</nav>
+<div class="drawer" id="drawer"><div class="panel" id="panel"></div></div>
+
+<script>
+const sb=supabase.createClient(
+'https://bjugumzvoncfpqblsmuu.supabase.co',
+'sb_publishable_VswIdXs9-TYKPsnDuh_9-Q_Y3OwUgIe');
+
+let user=null,profile=null,settings={},cats=[],services=[],currentCat=null;
+const $=id=>document.getElementById(id);
+const money=n=>'$'+Number(n||0).toFixed(2);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const phoneEmail=p=>p.replace(/\D/g,'')+'@mazcell.local';
+
+async function load(){
+ let s=await sb.from('site_settings').select('*').eq('id',1).single();
+ settings=s.data||{};
+ let c=await sb.from('categories').select('*').order('sort_order');
+ cats=c.data||[];
+ let v=await sb.from('services').select('*').order('sort_order');
+ services=v.data||[];
+ let a=await sb.auth.getUser(); user=a.data.user;
+ profile=null;
+ if(user){
+  let p=await sb.from('profiles').select('*').eq('id',user.id).single();
+  profile=p.data;
+ }
+ $('logo').innerHTML=settings.logo_url?`<img src="${settings.logo_url}">`:'MAZ <span>CELL</span>';
+ $('waBtn').href='https://wa.me/'+(settings.whatsapp||'96170075533');
+ $('authBtn').innerText=profile?(profile.role==='admin'?'⚙️ تحكّم':'👤 '+esc(profile.full_name||profile.phone)):'دخول';
+ home();
+}
+function walletBox(){
+ if(!profile)return `<div class="wallet"><div>سجّل لتفتح محفظتك وتطلب</div>
+ <button class="btn gold" onclick="authClick()">إنشاء حساب</button></div>`;
+ return `<div class="wallet"><div>رصيد محفظتي<div class="balance">${money(profile.balance)}</div></div>
+ <button class="btn gold" onclick="topup()">+ اشحن Whish</button></div>`;
+}
+function home(){
+ currentCat=null;
+ $('app').innerHTML=`
+ ${settings.maintenance_mode?`<div class="maint">⛔ ${esc(settings.maintenance_message)}</div>`:''}
+ <section class="hero">
+ ${settings.banner_url?`<img src="${settings.banner_url}">`:''}
+ <h1>شو بدك تعبّي اليوم؟ <span style="color:#e9c766">⚡</span></h1>
+ <p>Alfa وTouch وألعاب وبطاقات واشتراكات، والدفع من محفظتك بعد الشحن عبر Whish 🟠</p>
+ </section>
+ ${walletBox()}
+ <input placeholder="🔍 ابحث عن خدمة..." oninput="search(this.value)">
+ <div id="results"></div>
+ <h2 class="title">الأقسام</h2>
+ <div class="grid">${cats.map(c=>`
+  <div class="card" onclick="openCat('${c.id}')">
+  ${c.image_url?`<img src="${c.image_url}">`:''}
+  <h3>${esc(c.name)}</h3><p>${services.filter(s=>s.category_id==c.id).length} خدمة</p></div>`).join('')}
+ </div>`;
+}
+function serviceCard(s){
+ return `<div class="card">
+ ${s.image_url?`<img src="${s.image_url}">`:''}
+ <h3>${esc(s.name)}</h3><p>${esc(s.description||'')}</p>
+ <div class="price">${money(s.price)}</div>
+ <button class="btn gold buy" onclick="buy('${s.id}')">اطلب هلق</button></div>`;
+}
+function search(q){
+ q=q.trim();
+ $('results').innerHTML=q?`<div class="grid">${services.filter(s=>s.name.includes(q)).map(serviceCard).join('')||'<p class="empty">ما لقينا شي</p>'}</div>`:'';
+}
+function openCat(id){
+ currentCat=cats.find(c=>c.id==id);
+ let list=services.filter(s=>s.category_id==id);
+ $('app').innerHTML=`<button class="btn dark" onclick="home()">→ رجوع</button>
+ <h1>${esc(currentCat.name)}</h1>
+ ${list.length?`<div class="grid">${list.map(serviceCard).join('')}</div>`
+ :'<p class="empty">الخدمات عم تتجهّز هون قريباً ✨</p>'}`;
+ scrollTo(0,0);
+}
+async function buy(id){
+ if(!profile)return authClick();
+ if(settings.maintenance_mode)return alert(settings.maintenance_message);
+ let s=services.find(x=>x.id==id);
+ let tp=null,pid=null;
+ if(s.requires_phone){tp=prompt('حط رقم التلفون اللي بدك تشحنو');if(!tp)return;}
+ if(s.requires_player_id){pid=prompt('حط الـID تبع اللعبة');if(!pid)return;}
+ if(!confirm(`تأكيد طلب ${s.name} بـ${money(s.price)} من محفظتك؟`))return;
+ let r=await sb.rpc('place_order',{p_service_id:id,p_target_phone:tp,p_player_id:pid});
+ if(r.error)return alert(r.error.message.includes('insufficient')?'رصيدك ما بيكفي، اشحن محفظتك بالأول':r.error.message);
+ alert('وصل طلبك ✅ فيك تتابعه من طلباتي');
+ await load();myOrders();
+}
+function show(html){$('drawer').style.display='block';$('panel').innerHTML=html;}
+function closePanel(){$('drawer').style.display='none';}
+function authClick(){
+ if(profile&&profile.role==='admin')return adminPage();
+ if(profile)return accountPage();
+ show(`<h2>أهلاً فيك بـMAZ CELL</h2>
+ <input id="name" placeholder="الاسم">
+ <input id="phone" placeholder="رقم التلفون، مثال 70075533" inputmode="tel">
+ <input id="pass" type="password" placeholder="كلمة السر">
+ <button class="btn gold buy" onclick="register()">إنشاء حساب</button>
+ <button class="btn dark buy" style="margin-top:10px" onclick="login()">عندي حساب، دخول</button>
+ <button class="btn dark buy" style="margin-top:10px" onclick="closePanel()">إلغاء</button>`);
+}
+async function register(){
+ let phone=$('phone').value.trim(),pass=$('pass').value,name=$('name').value.trim();
+ if(phone.length<8||pass.length<6)return alert('حط رقم صحيح وكلمة سر 6 أحرف عالأقل');
+ let r=await sb.auth.signUp({email:phoneEmail(phone),password:pass,
+  options:{data:{phone:phone.replace(/\D/g,''),full_name:name}}});
+ if(r.error)return alert(r.error.message);
+ closePanel();await load();alert('انعمل حسابك ✅');
+}
+async function login(){
+ let r=await sb.auth.signInWithPassword({email:phoneEmail($('phone').value),password:$('pass').value});
+ if(r.error)return alert('الرقم أو كلمة السر غلط');
+ closePanel();await load();
+}
+async function logout(){await sb.auth.signOut();await load();}
+function topup(){
+ if(!profile)return authClick();
+ show(`<h2>🟠 شحن المحفظة عبر Whish</h2>
+ <p style="line-height:2;color:#ccc">
+ 1. اختار المبلغ تحت<br>
+ 2. حوّل على رقم Whish: <b style="color:#e9c766">${esc(settings.whish_number||'70075533')}</b><br>
+ 3. حط بالـNote رقمك المسجّل: <b style="color:#e9c766">${esc(profile.phone)}</b></p>
+ <button class="btn dark buy" onclick="navigator.clipboard.writeText('${esc(profile.phone)}');alert('اننسخ رقمك ✅')">📋 انسخ رقمي للـNote</button>
+ <input id="amt" type="number" min="1" placeholder="المبلغ بالدولار، مثال 10">
+ <button class="btn gold buy" onclick="sendTopup()">حوّلت، ابعت الطلب ✅</button>
+ <button class="btn dark buy" style="margin-top:10px" onclick="closePanel()">إلغاء</button>`);
+}
+async function sendTopup(){
+ let amt=Number($('amt').value);
+ if(!amt||amt<=0)return alert('حط المبلغ');
+ let r=await sb.from('wallet_topups').insert({user_id:profile.id,phone_note:profile.phone,amount:amt});
+ if(r.error)return alert(r.error.message);
+ closePanel();
+ let t=`مرحبا MAZ CELL، حوّلت ${money(amt)} Whish لشحن محفظتي. رقمي المسجّل بالموقع: ${profile.phone}`;
+ open('https://wa.me/'+(settings.whatsapp||'96170075533')+'?text='+encodeURIComponent(t));
+ alert('وصل طلب الشحن، بس تتم الموافقة بيزيد رصيدك ✅');
+}
+async function myOrders(){
+ if(!profile)return authClick();
+ let r=await sb.from('orders').select('*').order('created_at',{ascending:false});
+ $('app').innerHTML=`<h1>🧾 طلباتي</h1>${(r.data||[]).map(o=>`
+ <div class="line"><span>${esc(o.service_name)}<br><small>${new Date(o.created_at).toLocaleString()}</small></span>
+ <span><b style="color:#e9c766">${money(o.amount)}</b><br>${esc(o.status)}</span></div>`).join('')
+ ||'<p class="empty">لسا ما عندك طلبات</p>'}`;
+}
+async function walletPage(){
+ if(!profile)return authClick();
+ let r=await sb.from('wallet_transactions').select('*').order('created_at',{ascending:false});
+ $('app').innerHTML=`<h1>👛 محفظتي</h1>${walletBox()}
+ <h2 class="title">سجلّ الحركات</h2>${(r.data||[]).map(t=>`
+ <div class="line"><span>${esc(t.note||t.type)}<br><small>${new Date(t.created_at).toLocaleString()}</small></span>
+ <b style="color:${t.amount>=0?'#7e7':'#f88'}">${t.amount>=0?'+':''}${money(t.amount)}</b></div>`).join('')
+ ||'<p class="empty">ما في حركات بعد</p>'}`;
+}
+function accountPage(){
+ if(!profile)return authClick();
+ $('app').innerHTML=`<h1>👤 حسابي</h1>
+ <div class="line"><span>الاسم</span><b>${esc(profile.full_name||'-')}</b></div>
+ <div class="line"><span>رقمي المسجّل</span><b>${esc(profile.phone)}</b></div>
+ <div class="line"><span>الرصيد</span><b style="color:#e9c766">${money(profile.balance)}</b></div>
+ ${profile.role==='admin'?'<button class="btn gold buy" style="margin-top:16px" onclick="adminPage()">⚙️ لوحة التحكّم</button>':''}
+ <button class="btn dark buy" style="margin-top:12px" onclick="logout()">تسجيل خروج</button>`;
+}
+
+/* ===== لوحة تحكّم الأساسي ===== */
+function adminPage(){
+ $('app').innerHTML=`<h1>⚙️ لوحة تحكّمك</h1>
+ <div class="grid">
+ <div class="card" onclick="adminTopups()"><h3>🟠 طلبات شحن Whish</h3><p>موافقة أو رفض</p></div>
+ <div class="card" onclick="adminOrders()"><h3>🧾 الطلبات</h3><p>تنفيذ وتحديث الحالة</p></div>
+ <div class="card" onclick="adminServices()"><h3>🛍️ الخدمات والأسعار</h3><p>زيادة، تعديل، صور، توقيف</p></div>
+ <div class="card" onclick="adminCats()"><h3>🗂️ الأقسام والصور</h3><p>أسماء وصور الأقسام</p></div>
+ <div class="card" onclick="adminUsers()"><h3>👥 الزباين والأرصدة</h3><p>تعديل رصيد أو حظر</p></div>
+ <div class="card" onclick="adminSettings()"><h3>🏪 إعدادات الموقع</h3><p>لوغو، بنر، صيانة، أرقام</p></div>
+ </div>`;
+}
+async function uploadImage(cb){
+ let inp=document.createElement('input');inp.type='file';inp.accept='image/*';
+ inp.onchange=async()=>{
+  let f=inp.files[0];if(!f)return;
+  let path=Date.now()+'-'+f.name.replace(/\s/g,'_');
+  let r=await sb.storage.from('images').upload(path,f);
+  if(r.error)return alert(r.error.message);
+  cb(sb.storage.from('images').getPublicUrl(path).data.publicUrl);
+ };
+ inp.click();
+}
+async function adminTopups(){
+ let r=await sb.from('wallet_topups').select('*').order('created_at',{ascending:false});
+ $('app').innerHTML=`<button class="btn dark" onclick="adminPage()">→ تحكّم</button><h1>🟠 شحن Whish</h1>
+ ${(r.data||[]).map(t=>`<div class="line"><span>رقم الزبون: <b>${esc(t.phone_note)}</b><br>${money(t.amount)} • ${esc(t.status)}</span>
+ ${t.status=='pending'?`<span><button class="btn gold small" onclick="reviewTopup('${t.id}',true)">موافقة ✅</button>
+ <button class="btn dark small" onclick="reviewTopup('${t.id}',false)">رفض</button></span>`:''}</div>`).join('')
+ ||'<p class="empty">ما في طلبات شحن</p>'}`;
+}
+async function reviewTopup(id,ok){
+ let r=await sb.rpc(ok?'approve_topup':'reject_topup',{p_id:id});
+ if(r.error)return alert(r.error.message);
+ alert(ok?'انزاد الرصيد للزبون ✅':'انرفض الطلب');adminTopups();
+}
+async function adminOrders(){
+ let r=await sb.from('orders').select('*').order('created_at',{ascending:false});
+ $('app').innerHTML=`<button class="btn dark" onclick="adminPage()">→ تحكّم</button><h1>🧾 الطلبات</h1>
+ ${(r.data||[]).map(o=>`<div class="line"><span>${esc(o.service_name)} • ${money(o.amount)}<br>
+ <small>${esc(o.target_phone||o.player_id||'')} • ${esc(o.status)}</small></span>
+ <span><button class="btn gold small" onclick="setOrder('${o.id}','completed')">تم ✅</button>
+ <button class="btn dark small" onclick="setOrder('${o.id}','processing')">عم يتنفّذ</button></span></div>`).join('')
+ ||'<p class="empty">ما في طلبات</p>'}`;
+}
+async function setOrder(id,st){
+ await sb.from('orders').update({status:st}).eq('id',id);adminOrders();
+}
+function adminServices(){
+ $('app').innerHTML=`<button class="btn dark" onclick="adminPage()">→ تحكّم</button><h1>🛍️ الخدمات</h1>
+ <button class="btn gold buy" onclick="addService()">+ خدمة جديدة</button>
+ ${services.map(s=>`<div class="line"><span>${esc(s.name)}<br><small>${money(s.price)} • ${s.is_active?'شغّالة':'موقّفة'}</small></span>
+ <span><button class="btn dark small" onclick="editService('${s.id}')">تعديل</button>
+ <button class="btn dark small" onclick="serviceImage('${s.id}')">صورة</button>
+ <button class="btn dark small" onclick="toggleService('${s.id}',${!s.is_active})">${s.is_active?'وقّف':'شغّل'}</button></span></div>`).join('')}`;
+}
+async function addService(){
+ let list=cats.map((c,i)=>(i+1)+'. '+c.name).join('\n');
+ let n=Number(prompt('اختار رقم القسم:\n'+list));if(!cats[n-1])return;
+ let name=prompt('اسم الخدمة');if(!name)return;
+ let price=Number(prompt('السعر بالدولار'));if(isNaN(price))return;
+ let desc=prompt('وصف قصير (اختياري)')||'';
+ let rp=confirm('بدها رقم تلفون للشحن؟');
+ let ri=rp?false:confirm('بدها ID لعبة؟');
+ let r=await sb.from('services').insert({category_id:cats[n-1].id,name,price,description:desc,
+  requires_phone:rp,requires_player_id:ri});
+ if(r.error)return alert(r.error.message);
+ await load();adminServices();
+}
+async function editService(id){
+ let s=services.find(x=>x.id==id);
+ let name=prompt('اسم الخدمة',s.name);if(name===null)return;
+ let price=Number(prompt('السعر بالدولار',s.price));if(isNaN(price))return;
+ let desc=prompt('الوصف',s.description||'');
+ await sb.from('services').update({name,price,description:desc}).eq('id',id);
+ await load();adminServices();
+}
+function serviceImage(id){uploadImage(async url=>{
+ await sb.from('services').update({image_url:url}).eq('id',id);await load();adminServices();});}
+async function toggleService(id,v){
+ await sb.from('services').update({is_active:v}).eq('id',id);await load();adminServices();
+}
+function adminCats(){
+ $('app').innerHTML=`<button class="btn dark" onclick="adminPage()">→ تحكّم</button><h1>🗂️ الأقسام</h1>
+ <button class="btn gold buy" onclick="addCat()">+ قسم جديد</button>
+ ${cats.map(c=>`<div class="line"><span>${esc(c.name)}<br><small>${c.is_active?'شغّال':'موقّف'}</small></span>
+ <span><button class="btn dark small" onclick="catImage('${c.id}')">صورة</button>
+ <button class="btn dark small" onclick="toggleCat('${c.id}',${!c.is_active})">${c.is_active?'وقّف':'شغّل'}</button></span></div>`).join('')}`;
+}
+async function addCat(){
+ let name=prompt('اسم القسم');if(!name)return;
+ await sb.from('categories').insert({name,sort_order:cats.length+1});
+ await load();adminCats();
+}
+function catImage(id){uploadImage(async url=>{
+ await sb.from('categories').update({image_url:url}).eq('id',id);await load();adminCats();});}
+async function toggleCat(id,v){
+ await sb.from('categories').update({is_active:v}).eq('id',id);await load();adminCats();
+}
+async function adminUsers(){
+ let r=await sb.from('profiles').select('*').order('created_at',{ascending:false});
+ $('app').innerHTML=`<button class="btn dark" onclick="adminPage()">→ تحكّم</button><h1>👥 الزباين</h1>
+ ${(r.data||[]).map(u=>`<div class="line"><span>${esc(u.full_name||'-')}<br>
+ <small>${esc(u.phone)} • ${money(u.balance)}${u.is_blocked?' • محظور':''}</small></span>
+ <span><button class="btn dark small" onclick="adjustBal('${u.id}')">رصيد +/-</button>
+ <button class="btn dark small" onclick="blockUser('${u.id}',${!u.is_blocked})">${u.is_blocked?'فكّ الحظر':'احظر'}</button></span></div>`).join('')}`;
+}
+async function adjustBal(id){
+ let amt=Number(prompt('المبلغ: موجب للزيادة، سالب للنقصان'));if(!amt)return;
+ let r=await sb.rpc('admin_adjust_balance',{p_user:id,p_amount:amt,p_note:'تعديل من الإدارة'});
+ if(r.error)return alert(r.error.message);adminUsers();
+}
+async function blockUser(id,v){
+ await sb.from('profiles').update({is_blocked:v}).eq('id',id);adminUsers();
+}
+function adminSettings(){
+ $('app').innerHTML=`<button class="btn dark" onclick="adminPage()">→ تحكّم</button><h1>🏪 إعدادات الموقع</h1>
+ <div class="line"><span>وضع الصيانة (توقيف الموقع)</span>
+ <button class="btn ${settings.maintenance_mode?'gold':'dark'} small" onclick="toggleMaint()">
+ ${settings.maintenance_mode?'شغّال، طفّيه':'مطفّي، شغّلو'}</button></div>
+ <button class="btn dark buy" style="margin-top:12px" onclick="setLogo()">🖼️ غيّر اللوغو</button>
+ <button class="btn dark buy" style="margin-top:12px" onclick="setBanner()">🖼️ غيّر صورة الواجهة</button>
+ <button class="btn dark buy" style="margin-top:12px" onclick="setNumbers()">📞 غيّر أرقام الواتساب والـWhish</button>`;
+}
+async function toggleMaint(){
+ await sb.from('site_settings').update({maintenance_mode:!settings.maintenance_mode}).eq('id',1);
+ await load();adminSettings();
+}
+function setLogo(){uploadImage(async url=>{
+ await sb.from('site_settings').update({logo_url:url}).eq('id',1);await load();adminSettings();});}
+function setBanner(){uploadImage(async url=>{
+ await sb.from('site_settings').update({banner_url:url}).eq('id',1);await load();adminSettings();});}
+async function setNumbers(){
+ let wa=prompt('رقم الواتساب مع كود البلد',settings.whatsapp);if(wa===null)return;
+ let wh=prompt('رقم الـWhish',settings.whish_number);if(wh===null)return;
+ await sb.from('site_settings').update({whatsapp:wa,whish_number:wh}).eq('id',1);
+ await load();adminSettings();
+}
+load();
+</script>
+</body>
+</html>
