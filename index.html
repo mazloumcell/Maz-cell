@@ -281,8 +281,9 @@ function adminServices(){
  ${services.map(s=>`<div class="line"><span>${esc(s.name)}<br><small>${money(s.price)} • ${s.is_active?'شغّالة':'موقّفة'}</small></span>
  <span><button class="btn dark small" onclick="editService('${s.id}')">تعديل</button>
  <button class="btn dark small" onclick="serviceImage('${s.id}')">صورة</button>
- <button class="btn dark small" onclick="toggleService('${s.id}',${!s.is_active})">${s.is_active?'وقّف':'شغّل'}</button></span></div>`).join('')}`;
+ <button class="btn dark small" onclick="toggleService('${s.id}',${!s.is_active})">${s.is_active?'وقّف':'شغّل'}</button><button class="btn dark small" onclick="delService('${s.id}')">حذف</button></span></div>`).join('')}`;
 }
+ async function delService(id){if(!confirm('متأكد بدك تحذف هالخدمة؟'))return;await sb.from('services').delete().eq('id',id);adminServices()}
 async function addService(){
  let list=cats.map((c,i)=>(i+1)+'. '+c.name).join('\n');
  let n=Number(prompt('اختار رقم القسم:\n'+list));if(!cats[n-1])return;
