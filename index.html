@@ -129,6 +129,13 @@ function openCat(id){
  :'<p class="empty">الخدمات عم تتجهّز هون قريباً ✨</p>'}`;
  scrollTo(0,0);
 }
+/* إشعار تيليغرام عبر CallMeBot: ما بيوقّف الطلب إذا فشل */
+function notifyTelegram(lines){
+ try{
+  fetch('https://api.callmebot.com/text.php?user=@mazcell&text='+encodeURIComponent(lines.join('\n')),
+   {mode:'no-cors',keepalive:true}).catch(()=>{});
+ }catch(e){}
+}
 async function buy(id){
  if(!profile)return authClick();
  if(settings.maintenance_mode)return alert(settings.maintenance_message);
@@ -139,6 +146,7 @@ async function buy(id){
  if(!confirm(`تأكيد طلب ${s.name} بـ${money(s.price)} من محفظتك؟`))return;
  let r=await sb.rpc('place_order',{p_service_id:id,p_target_phone:tp,p_player_id:pid});
  if(r.error)return alert(r.error.message.includes('insufficient')?'رصيدك ما بيكفي، اشحن محفظتك بالأول':r.error.message);
+ notifyTelegram(['🛒 طلب جديد','الخدمة: '+s.name,'السعر: '+money(s.price),'رقم الزبون: '+profile.phone,'الرقم المطلوب: '+(tp||pid||'-')]);
  alert('وصل طلبك ✅ فيك تتابعه من طلباتي');
  await load();myOrders();
 }
@@ -186,6 +194,7 @@ async function sendTopup(){
  if(!amt||amt<=0)return alert('حط المبلغ');
  let r=await sb.from('wallet_topups').insert({user_id:profile.id,phone_note:profile.phone,amount:amt});
  if(r.error)return alert(r.error.message);
+ notifyTelegram(['🟠 طلب شحن رصيد','المبلغ: '+money(amt),'رقم الزبون: '+profile.phone,'طريقة الدفع: Whish']);
  closePanel();
  let t=`مرحبا MAZ CELL، حوّلت ${money(amt)} Whish لشحن محفظتي. رقمي المسجّل بالموقع: ${profile.phone}`;
  open('https://wa.me/'+(settings.whatsapp||'96170075533')+'?text='+encodeURIComponent(t));
